@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "User Profile",
+      "description": "Stores user information and roles.",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["customer", "business", "admin", "super_admin"] },
+        "full_name": { "type": "string" },
+        "avatar_url": { "type": "string", "format": "uri" },
+        "phone": { "type": "string" },
+        "onboarded": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "full_name"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Stores business details and status.",
+      "type": "object",
+      "properties": {
+        "owner_id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "type": { "type": "string", "enum": ["product", "service"] },
+        "address": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "logo_url": { "type": "string", "format": "uri" },
+        "cover_url": { "type": "string", "format": "uri" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended"] },
+        "approved_at": { "type": "string", "format": "date-time" },
+        "rejection_reason": { "type": "string" }
+      },
+      "required": ["owner_id", "name", "category", "type", "status"]
+    },
+    "TeamMember": {
+      "title": "Team Member",
+      "description": "Staff members for service-based businesses.",
+      "type": "object",
+      "properties": {
+        "business_id": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "avatar_url": { "type": "string", "format": "uri" },
+        "bio": { "type": "string" },
+        "availability": { "type": "object" }
+      }
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Services offered by a business.",
+      "type": "object",
+      "properties": {
+        "business_id": { "type": "string" },
+        "name": { "type": "string" },
+        "duration_mins": { "type": "integer" },
+        "price": { "type": "number" },
+        "original_price": { "type": "number" },
+        "description": { "type": "string" },
+        "is_active": { "type": "boolean" },
+        "assigned_members": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Appointment bookings for services.",
+      "type": "object",
+      "properties": {
+        "customer_id": { "type": "string" },
+        "business_id": { "type": "string" },
+        "service_id": { "type": "string" },
+        "member_id": { "type": "string" },
+        "booked_date": { "type": "string", "format": "date" },
+        "time_slot": { "type": "string" },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled", "no_show"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Products sold by a business.",
+      "type": "object",
+      "properties": {
+        "business_id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "brand": { "type": "string" },
+        "price": { "type": "number" },
+        "sale_price": { "type": "number" },
+        "stock": { "type": "integer" },
+        "images": { "type": "array", "items": { "type": "string" } },
+        "description": { "type": "string" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["active", "draft"] }
+      }
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer orders for products.",
+      "type": "object",
+      "properties": {
+        "customer_id": { "type": "string" },
+        "business_id": { "type": "string" },
+        "items": { "type": "array" },
+        "total": { "type": "number" },
+        "status": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AdCampaign": {
+      "title": "Ad Campaign",
+      "description": "Marketing campaigns run by businesses.",
+      "type": "object",
+      "properties": {
+        "business_id": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["banner", "story"] },
+        "creative_url": { "type": "string", "format": "uri" },
+        "headline": { "type": "string" },
+        "cta_text": { "type": "string" },
+        "target_audience": { "type": "object" },
+        "daily_budget": { "type": "number" },
+        "start_date": { "type": "string", "format": "date" },
+        "end_date": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["pending", "active", "paused", "ended", "rejected"] },
+        "rejection_reason": { "type": "string" },
+        "approved_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "AdEvent": {
+      "title": "Ad Event",
+      "description": "Impressions or clicks on ads.",
+      "type": "object",
+      "properties": {
+        "campaign_id": { "type": "string" },
+        "event_type": { "type": "string", "enum": ["view", "click"] },
+        "customer_id": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": { "schema": "Profile", "description": "User profiles" },
+    "/businesses/{businessId}": { "schema": "Business", "description": "Businesses list" },
+    "/businesses/{businessId}/team_members/{memberId}": { "schema": "TeamMember", "description": "Staff details" },
+    "/businesses/{businessId}/services/{serviceId}": { "schema": "Service", "description": "Service menu" },
+    "/businesses/{businessId}/products/{productId}": { "schema": "Product", "description": "Product catalog" },
+    "/bookings/{bookingId}": { "schema": "Booking", "description": "Service appointments" },
+    "/orders/{orderId}": { "schema": "Order", "description": "Customer orders" },
+    "/ad_campaigns/{campaignId}": { "schema": "AdCampaign", "description": "Ad campaigns" },
+    "/ad_events/{eventId}": { "schema": "AdEvent", "description": "Ad engagement data" }
+  }
+}

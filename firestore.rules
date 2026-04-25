@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // HELPER FUNCTIONS (Phase 3 & Pillars)
+    // -------------------------------------------------------------------------
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Role-based helpers
+    // We avoid using isAdmin() in profiles to prevent infinite recursion
+    function isHardcodedAdmin() {
+      return isSignedIn() && request.auth.token.email in [
+        'superadmin@gmail.com',
+        'kumarreddythokala13@gmail.com'
+      ];
+    }
+
+    function isAdmin() {
+      return isHardcodedAdmin() || (
+        isSignedIn() && 
+        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) && 
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('role', 'customer') in ['admin', 'super_admin']
+      );
+    }
+    
+    function isBusinessOwner(businessId) {
+      return isSignedIn() && (
+        businessId == request.auth.uid || 
+        (exists(/databases/$(database)/documents/businesses/$(businessId)) && 
+         get(/databases/$(database)/documents/businesses/$(businessId)).data.owner_id == request.auth.uid)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // GLOBAL SAFETY NET (Phase 4.0)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // ENTITY: PROFILES (The "Identity Integrity" pillar)
+    // -------------------------------------------------------------------------
+    match /profiles/{userId} {
+      // Rule: Users can read their own profile. Admins can read all.
+      // LOOSENED for debugging and general reads, but restricting to authenticated.
+      allow get: if isSignedIn() && (request.auth.uid == userId || isHardcodedAdmin());
+      allow list: if isHardcodedAdmin();
+
+      // Rule: Users create their own profile during signup.
+      allow create: if isOwner(userId);
+
+      // Rule: Users update their own profile (with constraints). Admins can update any.
+      allow update: if isHardcodedAdmin() || (
+        isOwner(userId) && 
+        incoming().id == existing().id &&
+        incoming().role == existing().role
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // ENTITY: BUSINESSES
+    // -------------------------------------------------------------------------
+    match /businesses/{businessId} {
+      allow read: if true; 
+      
+      allow create: if isSignedIn() && 
+                      incoming().owner_id == request.auth.uid &&
+                      isValidBusiness(incoming()) &&
+                      incoming().status == 'pending'; // Force pending
+                      
+      allow update: if isHardcodedAdmin() || (
+        isBusinessOwner(businessId) &&
+        isValidBusiness(incoming()) &&
+        // Cannot change owner or elevate status without admin
+        incoming().owner_id == existing().owner_id &&
+        (incoming().status == existing().status || isHardcodedAdmin())
+      );
+
+      function isValidBusiness(data) {
+        return data.name is string && 
+               data.owner_id is string &&
+               data.type in ['product', 'service'] &&
+               data.status in ['pending', 'active', 'suspended'];
+      }
+    }
+
+    match /businesses/{businessId}/team_members/{memberId} {
+      allow read: if true;
+      allow write: if isBusinessOwner(businessId) || isAdmin();
+    }
+
+    match /businesses/{businessId}/services/{serviceId} {
+      allow read: if true;
+      allow write: if isBusinessOwner(businessId) || isAdmin();
+    }
+
+    match /businesses/{businessId}/products/{productId} {
+      allow read: if true;
+      allow write: if isBusinessOwner(businessId) || isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // ENTITY: BOOKINGS (The "Master Gate" Pillar)
+    // -------------------------------------------------------------------------
+    match /bookings/{bookingId} {
+      // Rule: Access is derived from being the customer, the business owner, or an admin.
+      allow list: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid || 
+        resource.data.business_id == request.auth.uid || 
+        isAdmin()
+      );
+      
+      allow get: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid || 
+        isBusinessOwner(resource.data.business_id) || 
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() && 
+                      incoming().customer_id == request.auth.uid &&
+                      isValidBooking(incoming());
+
+      allow update: if isSignedIn() && (
+        isAdmin() || 
+        isBusinessOwner(resource.data.business_id) || 
+        (resource.data.customer_id == request.auth.uid && incoming().status == 'cancelled')
+      );
+
+      function isValidBooking(data) {
+        return data.customer_id == request.auth.uid &&
+               data.business_id is string &&
+               data.status in ['pending', 'confirmed', 'cancelled', 'completed'];
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ENTITY: ORDERS
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow list: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid || 
+        resource.data.business_id == request.auth.uid || 
+        isAdmin()
+      );
+      
+      allow get: if isSignedIn() && (
+        resource.data.customer_id == request.auth.uid || 
+        isBusinessOwner(resource.data.business_id) || 
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() && 
+                      incoming().customer_id == request.auth.uid;
+
+      allow update: if isAdmin() || isBusinessOwner(resource.data.business_id);
+    }
+
+    // -------------------------------------------------------------------------
+    // SYSTEM & CONFIG
+    // -------------------------------------------------------------------------
+    match /test/connection {
+      allow read: if true;
+    }
+
+    match /config/platform {
+        allow read: if true;
+        allow write: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn() && resource.data.recipient_id == request.auth.uid;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && 
+                      resource.data.recipient_id == request.auth.uid && 
+                      incoming().diff(existing()).affectedKeys().hasOnly(['is_read']);
+    }
+  }
+}

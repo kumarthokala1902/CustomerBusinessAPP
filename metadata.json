@@ -1,0 +1,6 @@
+{
+  "name": "NearBiz",
+  "description": "A production-grade local business discovery and booking platform featuring role-based flows for customers, business owners, and admins.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": []
+}
